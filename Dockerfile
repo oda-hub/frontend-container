@@ -1,5 +1,57 @@
 # from https://www.drupal.org/requirements/php#drupalversions
-FROM php:8.2.37-apache
+FROM php:7.4.33-apache
+
+# PHP 7.4 is EOL: use the PHP security team's backport for CVE-2026-109618/109619
+# and an unofficial Apache handler backport for CVE-2026-151113/150630.
+ENV PHP_SRC_COMMIT=712e60f9edfd03f0960fc4fc3c2c375f42b90aa2
+ENV PHP_SRC_SHA256=c85c8cae6cd97c8688eb0bb2385d2341b74606153d19c3c8688183c3bc760d47
+ENV PHP_APACHE_PATCH_SHA256=07d055e46f02a20e6c0437b8b6c4b575a9a3f408f36f9f5819dba8a3d0225ff0
+
+# Debian bullseye is EOL: its packages moved from deb/security.debian.org to archive.debian.org
+RUN sed -i \
+	-e 's|http://deb.debian.org/debian|http://archive.debian.org/debian|g' \
+	-e 's|http://security.debian.org/debian-security|http://archive.debian.org/debian-security|g' \
+	/etc/apt/sources.list
+
+# rebuild PHP (CLI + mod_php) from the backport source with the base image's configure options,
+# and make it the source docker-php-ext-install uses for our extensions
+RUN set -ex; \
+	\
+	savedAptMark="$(apt-mark showmanual)"; \
+	\
+	apt-get update; \
+	apt-get install -y --no-install-recommends \
+		autoconf bison re2c dpkg-dev file g++ gcc libc-dev make pkg-config xz-utils \
+		apache2-dev libargon2-dev libcurl4-openssl-dev libonig-dev libreadline-dev \
+		libsodium-dev libsqlite3-dev libssl-dev libxml2-dev zlib1g-dev \
+	; \
+	\
+	configureOptions="$(php-config --configure-options)"; \
+	curl -fsSL "https://github.com/php/php-src/archive/${PHP_SRC_COMMIT}.tar.gz" -o /tmp/php-src.tar.gz; \
+	echo "${PHP_SRC_SHA256} */tmp/php-src.tar.gz" | sha256sum -c -; \
+	mkdir -p /usr/src/php-backport; \
+	tar -xzf /tmp/php-src.tar.gz -C /usr/src/php-backport --strip-components=1; \
+	\
+	curl -fsSL "https://raw.githubusercontent.com/nori-kamiya/php-legacy-apache2handler-backports/5e651ba911b3b44d525a877bbc8b20a3c611c6d9/patches/php-7.4-apache2handler-GHSA-6mvj-q3c8-backport.patch" -o /tmp/php-apache.patch; \
+	echo "${PHP_APACHE_PATCH_SHA256} */tmp/php-apache.patch" | sha256sum -c -; \
+	cd /usr/src/php-backport; \
+	patch --batch --fuzz=0 -p1 < /tmp/php-apache.patch; \
+	./buildconf --force; \
+	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
+	./configure $configureOptions; \
+	make -j "$(nproc)"; \
+	make install; \
+	make distclean; \
+	\
+	cd /usr/src; \
+	rm -f php.tar.xz php.tar.xz.asc; \
+	tar -cJf php.tar.xz php-backport; \
+	rm -rf php-backport /tmp/php-src.tar.gz /tmp/php-apache.patch; \
+	\
+	apt-mark auto '.*' > /dev/null; \
+	apt-mark manual $savedAptMark; \
+	apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
+	rm -rf /var/lib/apt/lists/*
 
 # install the PHP extensions we need
 RUN set -ex; \
@@ -36,7 +88,7 @@ RUN set -ex; \
 	apt-mark auto '.*' > /dev/null; \
 	apt-mark manual $savedAptMark; \
 	ldd "$(php -r 'echo ini_get("extension_dir");')"/*.so \
-		| awk '/=>/ { sub("^/lib/", "/usr/lib/", $3); print $3 }' \
+		| awk '/=>/ { print $3 }' \
 		| sort -u \
 		| xargs -r dpkg-query -S \
 		| cut -d: -f1 \
