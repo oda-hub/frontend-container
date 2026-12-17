@@ -1,10 +1,11 @@
 # from https://www.drupal.org/requirements/php#drupalversions
 FROM php:7.4.33-apache
 
-# PHP 7.4 is EOL: rebuild it from the PHP security team's source backport of
-# CVE-2026-109618/CVE-2026-109619 (https://www.php.net/archive/2026.php, 2026-10-21)
+# PHP 7.4 is EOL: use the PHP security team's backport for CVE-2026-109618/109619
+# and an unofficial Apache handler backport for CVE-2026-151113/150630.
 ENV PHP_SRC_COMMIT=712e60f9edfd03f0960fc4fc3c2c375f42b90aa2
 ENV PHP_SRC_SHA256=c85c8cae6cd97c8688eb0bb2385d2341b74606153d19c3c8688183c3bc760d47
+ENV PHP_APACHE_PATCH_SHA256=07d055e46f02a20e6c0437b8b6c4b575a9a3f408f36f9f5819dba8a3d0225ff0
 
 # Debian bullseye is EOL: its packages moved from deb/security.debian.org to archive.debian.org
 RUN sed -i \
@@ -31,7 +32,10 @@ RUN set -ex; \
 	mkdir -p /usr/src/php-backport; \
 	tar -xzf /tmp/php-src.tar.gz -C /usr/src/php-backport --strip-components=1; \
 	\
+	curl -fsSL "https://raw.githubusercontent.com/nori-kamiya/php-legacy-apache2handler-backports/5e651ba911b3b44d525a877bbc8b20a3c611c6d9/patches/php-7.4-apache2handler-GHSA-6mvj-q3c8-backport.patch" -o /tmp/php-apache.patch; \
+	echo "${PHP_APACHE_PATCH_SHA256} */tmp/php-apache.patch" | sha256sum -c -; \
 	cd /usr/src/php-backport; \
+	patch --batch --fuzz=0 -p1 < /tmp/php-apache.patch; \
 	./buildconf --force; \
 	export CFLAGS="$PHP_CFLAGS" CPPFLAGS="$PHP_CPPFLAGS" LDFLAGS="$PHP_LDFLAGS"; \
 	./configure $configureOptions; \
@@ -42,7 +46,7 @@ RUN set -ex; \
 	cd /usr/src; \
 	rm -f php.tar.xz php.tar.xz.asc; \
 	tar -cJf php.tar.xz php-backport; \
-	rm -rf php-backport /tmp/php-src.tar.gz; \
+	rm -rf php-backport /tmp/php-src.tar.gz /tmp/php-apache.patch; \
 	\
 	apt-mark auto '.*' > /dev/null; \
 	apt-mark manual $savedAptMark; \
