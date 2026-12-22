@@ -1,5 +1,5 @@
 # from https://www.drupal.org/requirements/php#drupalversions
-FROM php:8.2.37-apache
+FROM php:8.3.38-apache
 
 # install the PHP extensions we need
 RUN set -ex; \
@@ -82,7 +82,7 @@ COPY httpd.conf /etc/apache2/apache2.conf
 RUN mkdir -pv /var/www/mmoda/sites/default/files && \
     chown www-data:www-data /var/www/mmoda/sites/default/files
 
-# Drush 8 supports Drupal 7 and PHP 8.2; keep the path used by the Makefile.
+# Drush 8 supports Drupal 7 and PHP 8.3; keep the path used by the Makefile.
 RUN curl -fSL https://github.com/drush-ops/drush/releases/download/8.5.0/drush.phar -o /tmp/drush.phar && \
     echo "d814ec11c9990f2f95fc6e91be77ec6f5deb71d1980142c3f8ce3ad651fd1bae  /tmp/drush.phar" | sha256sum -c - && \
     mkdir -p /root/.composer/vendor/bin && \
