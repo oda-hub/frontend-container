@@ -83,12 +83,20 @@ border: 2px solid white
 <div class="col-sm-16">
 <?php
 
-$c = $_COOKIE['_oauth2_proxy'];
-$user = json_decode(base64_decode(preg_split('/\|/', $c)[0]))->User;
+$c = $_COOKIE['_oauth2_proxy'] ?? null;
+$payload = is_string($c) ? base64_decode(explode('|', $c, 2)[0], true) : false;
+$session = is_string($payload) ? json_decode($payload) : null;
 
-echo 'Dear <i>' . $user . '</i> <br>';
-echo 'your temporary token is (between double quotes, skipping the quotes) "<b>' . $c . '</b>"';
-echo '<br> Please refer to <a href="https://github.com/cdcihub/oda_api_benchmark/"> CDCI ODA BenchMark Repository</a> for examples';
+if (!is_object($session) || !isset($session->User) || !is_string($session->User)) {
+    if (!headers_sent()) {
+        http_response_code(400);
+    }
+    echo 'A valid temporary token is required.';
+} else {
+    echo 'Dear <i>' . htmlspecialchars($session->User, ENT_QUOTES, 'UTF-8') . '</i> <br>';
+    echo 'your temporary token is (between double quotes, skipping the quotes) "<b>' . htmlspecialchars($c, ENT_QUOTES, 'UTF-8') . '</b>"';
+    echo '<br> Please refer to <a href="https://github.com/cdcihub/oda_api_benchmark/"> CDCI ODA BenchMark Repository</a> for examples';
+}
 
 ?>
 

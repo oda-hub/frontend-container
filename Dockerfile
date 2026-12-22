@@ -82,12 +82,15 @@ COPY httpd.conf /etc/apache2/apache2.conf
 RUN mkdir -pv /var/www/mmoda/sites/default/files && \
     chown www-data:www-data /var/www/mmoda/sites/default/files
 
-# Composer pinned; drush 7 needs symfony/yaml 2.x (EOL), whose security advisories Composer blocks by default:
-# exempt only that package
+# Drush 8 supports Drupal 7 and PHP 8.2; keep the path used by the Makefile.
+RUN curl -fSL https://github.com/drush-ops/drush/releases/download/8.5.0/drush.phar -o /tmp/drush.phar && \
+    echo "d814ec11c9990f2f95fc6e91be77ec6f5deb71d1980142c3f8ce3ad651fd1bae  /tmp/drush.phar" | sha256sum -c - && \
+    mkdir -p /root/.composer/vendor/bin && \
+    install -m 0755 /tmp/drush.phar /root/.composer/vendor/bin/drush && \
+    rm /tmp/drush.phar
+
 RUN curl -sS https://getcomposer.org/installer | php && \
-    mv composer.phar /usr/local/bin/composer && \
-    composer global config --json policy.advisories.ignore '["symfony/yaml"]' && \
-    composer global require drush/drush:7.*
+    mv composer.phar /usr/local/bin/composer
 
 RUN apt install ssl-cert
 
